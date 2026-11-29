@@ -56,7 +56,14 @@
             <div class="cart-heading"><div><p class="eyebrow">READY WHEN YOU ARE</p><h2>Your bag</h2></div><span class="small-note">KBTU Campus Store · Almaty</span></div>
             <div id="cart-items"></div>
             <div class="cart-bottom"><p>Total <b><span id="cart-total">0</span> ₸</b></p>
-                <div class="checkout"><input id="customer-name" placeholder="Your name" aria-label="Your name"><input id="customer-email" type="email" placeholder="Email address" aria-label="Email address"><button class="primary-btn" onclick="checkout()">Place order <span>→</span></button></div>
+                <div class="checkout">
+                    <input id="customer-name" placeholder="Your name" aria-label="Your name">
+                    <input id="customer-email" type="email" placeholder="Email address" aria-label="Email address">
+                    <label class="pickup-field">Pickup date<input id="pickup-date" type="date" required></label>
+                    <label class="pickup-field">Pickup time<input id="pickup-time" type="time" required></label>
+                    <label class="pickup-field">Pickup location<select id="pickup-location"><option value="Main Hall">Main Hall</option><option value="Student Office">Student Office</option></select></label>
+                    <button class="primary-btn" onclick="checkout()">Place order <span>→</span></button>
+                </div>
             </div>
         </section>
     </section>
@@ -74,6 +81,13 @@
         <div class="panel"><div class="panel-heading"><div><p class="eyebrow">STOCK CONTROL</p><h2>Product inventory</h2></div></div><div id="inventory-list"></div></div>
         <div class="panel"><div class="panel-heading"><div><p class="eyebrow">ADD TO THE COLLECTION</p><h2>New product</h2></div></div>
             <div class="add-product"><input id="new-name" placeholder="Product name"><select id="new-category" aria-label="Product category"><option>Apparel</option><option>Accessories</option><option>Stationery</option></select><input id="new-price" type="number" min="1" placeholder="Price (₸)"><input id="new-stock" type="number" min="0" placeholder="Stock"><button class="primary-btn" onclick="addProduct()">Add product</button></div>
+        </div>
+        <div class="panel pickup-panel"><div class="panel-heading"><div><p class="eyebrow">CAMPUS PICKUP</p><h2>Pickup desk</h2><p class="muted">Enter the customer's pickup code to find the order and advance its status.</p></div></div>
+            <div class="pickup-lookup"><input id="pickup-code-input" placeholder="KBTU-4821" aria-label="Pickup code"><button class="primary-btn" onclick="findPickupOrder()">Find order</button></div>
+            <div class="pickup-scanner-controls"><button class="secondary-btn" id="pickup-scanner-start" type="button" onclick="startPickupScanner()">Scan pickup QR</button><button class="secondary-btn" id="pickup-scanner-stop" type="button" onclick="stopPickupScanner()" hidden>Stop camera</button><span id="pickup-scanner-status" role="status"></span></div>
+            <div id="pickup-scanner" class="pickup-scanner" hidden><video id="pickup-scanner-video" playsinline muted></video><canvas id="pickup-scanner-canvas" hidden></canvas></div>
+            <div id="pickup-lookup-result" class="pickup-lookup-result" aria-live="polite"><p class="empty-panel">Enter a code from the customer's order confirmation.</p></div>
+            <p class="pickup-flow">Confirmed → Prepared → Ready for pickup → Collected</p>
         </div>
         <div class="panel"><div class="panel-heading"><div><p class="eyebrow">FULFILMENT</p><h2>Customer orders</h2></div></div><div id="admin-order-list"></div></div>
     </section>
@@ -95,155 +109,16 @@
     </section>
 </main>
 
-<footer><a class="footer-brand" href="#shop" onclick="showPage('shop'); return false;">KBTU <span>CAMPUS STORE</span></a><p>Blue &amp; white, wherever you go. &nbsp;·&nbsp; Academic project prototype</p><p class="footer-small">Demo products and transactions · © 2026</p></footer>
-<script src="app.js"></script>
-</body>
-
-
-<label class="pickup-field">
-  Pickup date
-  <input id="pickup-date" type="date" required>
-</label>
-
-<label class="pickup-field">
-  Pickup time
-  <input id="pickup-time" type="time" required>
-</label>
-
-<label class="pickup-field">
-  Pickup location
-  <select id="pickup-location">
-    <option value="Main Hall">Main Hall</option>
-    <option value="Student Office">Student Office</option>
-  </select>
-</label>
-
-
-An interface for staff members to look up an order by its code:
-<div class="panel pickup-panel">
-  <h2>Pickup desk</h2>
-
-  <div class="pickup-lookup">
-    <input id="pickup-code-input" placeholder="KBTU-4821">
-    <button class="primary-btn" onclick="findPickupOrder()">
-      Find order
-    </button>
-  </div>
-
-  <div id="pickup-lookup-result"></div>
-
-  <p>Confirmed → Prepared → Ready for pickup → Collected</p>
+<div id="product-modal" class="product-modal" hidden>
+    <button class="modal-scrim" aria-label="Close product details" onclick="closeProductDetails()"></button>
+    <section class="product-dialog" role="dialog" aria-modal="true" aria-label="Product details">
+        <button class="modal-close" aria-label="Close" onclick="closeProductDetails()">×</button>
+        <div id="product-detail-content"></div>
+    </section>
 </div>
 
-Sending the date, time, and location — app.js
-const pickupDate = document.getElementById("pickup-date").value;
-const pickupTime = document.getElementById("pickup-time").value;
-const pickupLocation = document.getElementById("pickup-location").value;
-const response = await fetch("/api/orders", {
-  method: "POST",
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({
-    customerName: name,
-    customerEmail: email,
-    pickupDate,
-    pickupTime,
-    pickupLocation,
-    items: cart.map(item => ({
-      productId: item.id,
-      quantity: item.quantity
-    }))
-  })
-});
-
-const result = await response.json();
-
-if (!response.ok) {
-  throw new Error(result.error || "Could not place the order.");
-}
-
-alert(`Order saved! Pickup code: ${result.pickup_code}`);
-
-server.js:
-await pool.query(`
-  ALTER TABLE orders
-    ADD COLUMN IF NOT EXISTS pickup_date DATE,
-    ADD COLUMN IF NOT EXISTS pickup_time TIME,
-    ADD COLUMN IF NOT EXISTS pickup_location TEXT,
-    ADD COLUMN IF NOT EXISTS pickup_code TEXT
-`);
-
-await pool.query(`
-  CREATE UNIQUE INDEX IF NOT EXISTS orders_pickup_code_unique
-  ON orders (pickup_code)
-  WHERE pickup_code IS NOT NULL
-`);
-const orderResult = await client.query(
-  `INSERT INTO orders
-     (customer_name, customer_email, total,
-      pickup_date, pickup_time, pickup_location)
-   VALUES ($1, $2, $3, $4, $5, $6)
-   RETURNING id`,
-  [customerName, customerEmail, total,
-   pickupDate, pickupTime, pickupLocation]
-);
-
-const orderId = orderResult.rows[0].id;
-const pickupCode = KBTU-${String(orderId).padStart(4, "0")};
-
-await client.query(
-  "UPDATE orders SET pickup_code = $1 WHERE id = $2",
-  [pickupCode, orderId]
-);
-
-
-app.get("/api/pickups/:code", async (req, res) => {
-  const code = String(req.params.code).trim().toUpperCase();
-
-  const result = await pool.query(
-    `SELECT id, customer_name AS customer, status, pickup_code,
-            pickup_date, pickup_time, pickup_location
-     FROM orders
-     WHERE pickup_code = $1`,
-    [code]
-  );
-
-  if (!result.rowCount) {
-    return res.status(404).json({ error: "Pickup code not found." });
-  }
-
-  res.json(result.rows[0]);
-});
-
-app.patch("/api/pickups/:code/advance", async (req, res) => {
-  const code = String(req.params.code).trim().toUpperCase();
-
-  const nextStatus = {
-    Confirmed: "Prepared",
-    Prepared: "Ready for pickup",
-    "Ready for pickup": "Collected"
-  };
-
-  const result = await pool.query(
-    "SELECT id, status FROM orders WHERE pickup_code = $1",
-    [code]
-  );
-
-  if (!result.rowCount) {
-    return res.status(404).json({ error: "Pickup code not found." });
-  }
-
-  const order = result.rows[0];
-  const next = nextStatus[order.status];
-
-  if (!next) {
-    return res.status(409).json({ error: "Order already collected." });
-  }
-
-  const updated = await pool.query(
-    "UPDATE orders SET status = $1 WHERE id = $2 RETURNING id, status",
-    [next, order.id]
-  );
-
-  res.json(updated.rows[0]);
-});
+<footer><a class="footer-brand" href="#shop" onclick="showPage('shop'); return false;">KBTU <span>CAMPUS STORE</span></a><p>Blue &amp; white, wherever you go. &nbsp;·&nbsp; Academic project prototype</p><p class="footer-small">Demo products and transactions · © 2026</p></footer>
+<script src="/vendor/jsQR.js"></script>
+<script src="app.js"></script>
+</body>
 </html>
